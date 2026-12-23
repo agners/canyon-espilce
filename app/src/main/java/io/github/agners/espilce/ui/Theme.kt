@@ -1,5 +1,7 @@
 package io.github.agners.espilce.ui
 
+import android.content.Context
+import android.text.format.DateUtils
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -40,3 +42,13 @@ fun formatDuration(ms: Long): String {
         String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
     }
 }
+
+/** Time for a reading from today, otherwise the date. */
+fun formatTime(context: Context, time: Long): String = DateUtils.formatDateTime(
+    context, time,
+    if (DateUtils.isToday(time)) {
+        DateUtils.FORMAT_SHOW_TIME
+    } else {
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL or DateUtils.FORMAT_NO_YEAR
+    },
+)

@@ -100,6 +100,7 @@ import io.github.agners.espilce.BikeState
 import io.github.agners.espilce.EspilceApp
 import io.github.agners.espilce.Link
 import io.github.agners.espilce.R
+import io.github.agners.espilce.Snapshot
 import io.github.agners.espilce.ble.BikeException
 import io.github.agners.espilce.ble.BikeStatus
 import io.github.agners.espilce.ble.FoundBike
@@ -137,7 +138,7 @@ fun BikeScreen(app: EspilceApp, snackbar: SnackbarHostState) {
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             // Everything fits on one page of a normal phone. The hero takes what the cards leave over.
-            val hero = (maxHeight - CARDS_HEIGHT * LocalDensity.current.fontScale).coerceIn(168.dp, 240.dp)
+            val hero = (maxHeight - CARDS_HEIGHT * LocalDensity.current.fontScale).coerceIn(152.dp, 240.dp)
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
                     .padding(horizontal = 16.dp).padding(bottom = 12.dp),
@@ -414,8 +415,10 @@ private fun Controls(app: EspilceApp, state: BikeState, hero: Dp, onError: (Stri
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var busy by remember { mutableStateOf(false) }
-    val status = state.status
-    val enabled = state.link == Link.Connected && !busy
+    // Only the battery level is still of interest without a connection.
+    val status = state.status.takeIf { state.link == Link.Connected }
+    val enabled = status != null && !busy
+    val snapshot by app.settings.snapshot.collectAsStateWithLifecycle(Snapshot())
 
     fun switch(on: Boolean, action: suspend () -> Unit) {
         haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
@@ -451,7 +454,7 @@ private fun Controls(app: EspilceApp, state: BikeState, hero: Dp, onError: (Stri
         }
     }
 
-    BatteryCard(status)
+    BatteryCard(status, snapshot)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         ValueCard("Speed", status?.speedKmh?.let { "$it km/h" } ?: "–", R.drawable.ic_speed, Modifier.weight(1f))
         ValueCard("Battery power", formatPower(status?.powerW), R.drawable.ic_bolt, Modifier.weight(1f))
@@ -595,7 +598,8 @@ private fun LightCard(
 }
 
 @Composable
-private fun BatteryCard(status: BikeStatus?) {
+private fun BatteryCard(status: BikeStatus?, last: Snapshot) {
+    val battery = status?.battery ?: last.battery
     Surface(
         Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -606,18 +610,20 @@ private fun BatteryCard(status: BikeStatus?) {
                 Icon(painterResource(R.drawable.ic_battery), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
                 Text("Battery", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
                 Text(
-                    status?.battery?.let { "$it %" } ?: "–",
+                    battery?.let { "$it %" } ?: "–",
                     style = MaterialTheme.typography.titleLargeEmphasized,
                 )
             }
-            val level by animateFloatAsState((status?.battery ?: 0) / 100f, label = "battery")
+            val level by animateFloatAsState((battery ?: 0) / 100f, label = "battery")
             LinearWavyProgressIndicator(
                 progress = { level },
                 modifier = Modifier.fillMaxWidth(),
                 // The wave moves only while energy flows in.
                 amplitude = { if (status?.charging == true) 1f else 0f },
             )
+            val updated = last.time?.let { "Updated ${formatTime(LocalContext.current, it)}" }.takeIf { status == null }
             val details = listOfNotNull(
+                updated,
                 "Charging".takeIf { status?.charging == true },
                 status?.voltageMv?.let { formatVoltage(it) },
                 status?.currentMa?.let { "$it mA".replace('-', '−') },
@@ -708,7 +714,8 @@ private fun RecordCard(app: EspilceApp, connected: Boolean) {
                     IntervalPicker(interval) { scope.launch { app.settings.setIntervalSeconds(it) } }
                 } else {
                     Text(
-                        "${current.samples} readings, one every ${current.intervalSeconds} s" +
+                        (if (current.samples == 1) "1 reading" else "${current.samples} readings") +
+                            ", one every ${current.intervalSeconds} s" +
                             if (current.missed > 0) ", ${current.missed} missed" else "",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium,
@@ -747,7 +754,7 @@ private fun IntervalPicker(selected: Int, onSelect: (Int) -> Unit) {
                     INTERVALS.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
-                colors = ToggleButtonDefaults.toggleButtonColors(
+                colors = ToggleButtonDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ),
                 contentPadding = PaddingValues(0.dp),

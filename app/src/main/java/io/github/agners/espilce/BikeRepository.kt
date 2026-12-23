@@ -211,6 +211,7 @@ class BikeRepository(
 
     /** Disconnects until [connect] is called, which opening the app does. */
     fun disconnect() {
+        _state.update { it.copy(error = null) }
         paused.value = true
     }
 

@@ -1,7 +1,6 @@
 package io.github.agners.espilce.widget
 
 import android.content.Context
-import android.text.format.DateUtils
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -58,6 +57,7 @@ import io.github.agners.espilce.R
 import io.github.agners.espilce.Snapshot
 import io.github.agners.espilce.app
 import io.github.agners.espilce.ui.RearRed
+import io.github.agners.espilce.ui.formatTime
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -216,16 +216,6 @@ private fun Battery(
         )
     }
 }
-
-/** Time for a reading from today, otherwise the date. */
-private fun formatTime(context: Context, time: Long): String = DateUtils.formatDateTime(
-    context, time,
-    if (DateUtils.isToday(time)) {
-        DateUtils.FORMAT_SHOW_TIME
-    } else {
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL or DateUtils.FORMAT_NO_YEAR
-    },
-)
 
 private fun description(name: String, on: Boolean?) = when (on) {
     true -> "$name, on"
