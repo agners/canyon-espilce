@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name" translatable="false">ESPILCE</string>
+    <string name="app_subtitle">Unofficial app for Canyon ECLIPS lights</string>
+    <string name="widget_name">Bike lights</string>
+    <string name="widget_description">Switch the bike lights without opening the app</string>
+    <string name="widget_preview_battery">78 %</string>
+    <string name="widget_preview_updated">Updated 14:32</string>
+    <string name="channel_recording">Ride recording</string>
+</resources>

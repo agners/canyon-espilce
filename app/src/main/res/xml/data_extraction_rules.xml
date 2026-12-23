@@ -1,0 +1,9 @@
+<!-- Rides are worth keeping. The saved bike is not: its Bluetooth bond does not move to a new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="rides/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="rides/" />
+    </device-transfer>
+</data-extraction-rules>

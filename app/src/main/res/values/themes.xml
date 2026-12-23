@@ -1,0 +1,8 @@
+<resources>
+    <color name="icon_background">#120B1F</color>
+    <style name="Theme.Espilce" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowSplashScreenBackground">@color/icon_background</item>
+    </style>
+</resources>
