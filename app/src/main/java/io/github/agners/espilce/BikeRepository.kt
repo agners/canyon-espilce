@@ -18,6 +18,7 @@ import io.github.agners.espilce.ble.BikeStatus
 import io.github.agners.espilce.ble.Command
 import io.github.agners.espilce.ble.PairingException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +60,7 @@ enum class Holder { App, Recording, Widget }
 class BikeRepository(
     private val context: Context,
     private val settings: Settings,
+    private val history: BatteryHistory,
     private val scope: CoroutineScope,
 ) {
     private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java).adapter
@@ -92,6 +94,19 @@ class BikeRepository(
         )
         scope.launch {
             val address = settings.lastBike.first()
+            if (address != null) {
+                val last = settings.snapshot.first()
+                withContext(Dispatchers.IO) {
+                    history.open(address)
+                    // Not in the history if the app was killed, or from before there was one.
+                    if (last.battery != null && last.time != null &&
+                        last.time > (history.points.value.lastOrNull()?.timeMs ?: 0)
+                    ) {
+                        history.add(BatteryPoint(last.time, last.battery))
+                        history.flush()
+                    }
+                }
+            }
             _state.update { it.copy(loaded = true, address = it.address ?: address) }
         }
         scope.launch { superviseConnection() }
@@ -113,6 +128,7 @@ class BikeRepository(
 
     private suspend fun stayConnected(address: String) {
         var failures = 0
+        withContext(Dispatchers.IO) { history.open(address) }
         try {
             while (true) {
                 _state.update { it.copy(link = Link.Searching) }
@@ -146,7 +162,10 @@ class BikeRepository(
                 } finally {
                     connection.value = null
                     bike.close()
-                    withContext(NonCancellable) { saveLastRead() }
+                    withContext(NonCancellable) {
+                        saveLastRead()
+                        withContext(Dispatchers.IO) { history.flush() }
+                    }
                 }
                 delay(RETRY_DELAY)
             }
@@ -185,6 +204,7 @@ class BikeRepository(
         val now = System.currentTimeMillis()
         lastRead = status to now
         _state.update { it.copy(status = status) }
+        status.battery?.let { withContext(Dispatchers.IO) { history.add(BatteryPoint(now, it)) } }
         // The rest is saved when the connection ends. Once a minute covers a killed process.
         if (saved == null || saved.first.front != status.front || saved.first.rear != status.rear ||
             saved.first.battery != status.battery || now - saved.second >= SAVE_INTERVAL

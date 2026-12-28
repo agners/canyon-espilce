@@ -1,9 +1,11 @@
-<!-- Rides are worth keeping. The saved bike is not: its Bluetooth bond does not move to a new phone. -->
+<!-- Rides and the battery history are worth keeping. The saved bike is not: its Bluetooth bond does not move to a new phone. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="rides/" />
+        <include domain="file" path="battery/" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="rides/" />
+        <include domain="file" path="battery/" />
     </device-transfer>
 </data-extraction-rules>

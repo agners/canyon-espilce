@@ -18,7 +18,13 @@ class EspilceApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings by lazy { Settings(this) }
     val rides by lazy { RideStore(filesDir.resolve("rides")) }
-    val bike by lazy { BikeRepository(this, settings, scope) }
+    val battery by lazy {
+        BatteryHistory(filesDir.resolve("battery")) {
+            rides.list().flatMap { it.samples }
+                .mapNotNull { sample -> sample.battery?.let { BatteryPoint(sample.timeMs, it) } }
+        }
+    }
+    val bike by lazy { BikeRepository(this, settings, battery, scope) }
 
     override fun onCreate() {
         super.onCreate()

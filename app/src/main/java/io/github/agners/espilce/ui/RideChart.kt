@@ -54,6 +54,14 @@ internal fun niceStep(range: Float): Float {
     }
 }
 
+/** Calls [onMove] with the horizontal position of a finger. Vertical drags still scroll the page. */
+internal fun Modifier.scrub(vararg keys: Any?, onMove: PointerInputScope.(Float) -> Unit): Modifier =
+    pointerInput(*keys) {
+        awaitEachGesture { onMove(awaitFirstDown(requireUnconsumed = false).position.x) }
+    }.pointerInput(*keys) {
+        detectHorizontalDragGestures { change, _ -> onMove(change.position.x) }
+    }
+
 /** One value over time. Touch and drag to read single points. */
 @Composable
 fun RideChart(
@@ -114,14 +122,7 @@ fun RideChart(
                         contentDescription = "$title over time, from ${format(points.minOf { it.second })} " +
                             "to ${format(points.maxOf { it.second })}"
                     }
-                    .pointerInput(points) {
-                        awaitEachGesture {
-                            selected = nearest(awaitFirstDown(requireUnconsumed = false).position.x)
-                        }
-                    }
-                    .pointerInput(points) {
-                        detectHorizontalDragGestures { change, _ -> selected = nearest(change.position.x) }
-                    },
+                    .scrub(points) { selected = nearest(it) },
             ) {
                 val left = gutter.toPx()
                 val bottom = size.height - 20.dp.toPx()

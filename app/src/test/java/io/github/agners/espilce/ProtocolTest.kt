@@ -16,7 +16,8 @@ class ProtocolTest {
     @Test
     fun parsesReply() {
         val status = BikeStatus.parse(reply)
-        assertEquals(BikeStatus(6, 7216, 538, true, false, true, 8, "0.1.2"), status)
+        assertEquals(BikeStatus(6, 7216, 538, false, true, 8, "0.1.2"), status)
+        assertEquals(true, status.charging)
         assertEquals(3.882, status.powerW!!, 0.001)
     }
 
@@ -25,6 +26,12 @@ class ProtocolTest {
         val status = BikeStatus.parse("Chg: 0, 2\niBat: -430 mA\nVBat: 7000 mV\n")
         assertEquals(false, status.charging)
         assertEquals(-3.01, status.powerW!!, 0.001)
+    }
+
+    @Test
+    fun idleChargerIsNotCharging() {
+        assertEquals(false, BikeStatus.parse("Chg: 255, 0\niBat: -11 mA\nUSB: 1\n").charging)
+        assertNull(BikeStatus.parse("Chg: 3, 0\n").charging)
     }
 
     @Test

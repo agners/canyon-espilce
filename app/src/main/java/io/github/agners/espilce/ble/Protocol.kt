@@ -46,8 +46,6 @@ data class BikeStatus(
     val voltageMv: Int? = null,
     /** Positive while charging. */
     val currentMa: Int? = null,
-    /** From `Chg`. The `USB` field also reads 1 without a charger, so it is not used. */
-    val charging: Boolean? = null,
     val front: Boolean? = null,
     val rear: Boolean? = null,
     val speedKmh: Int? = null,
@@ -59,6 +57,12 @@ data class BikeStatus(
      */
     val powerW: Double?
         get() = if (voltageMv != null && currentMa != null) voltageMv / 1000.0 * currentMa / 1000.0 else null
+
+    /**
+     * From the direction of the current, for both USB and dynamo. `Chg` is a charger state code that is
+     * not zero when idle (255), and `USB` reads 1 without a charger.
+     */
+    val charging: Boolean? get() = currentMa?.let { it > 0 }
 
     val anyLight: Boolean get() = front == true || rear == true
 
@@ -87,7 +91,6 @@ data class BikeStatus(
                 battery = int("SOC"),
                 voltageMv = int("VBat"),
                 currentMa = int("iBat"),
-                charging = bool("Chg"),
                 front = bool("FL"),
                 rear = bool("RL"),
                 speedKmh = int("Speed"),

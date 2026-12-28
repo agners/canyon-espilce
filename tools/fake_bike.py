@@ -42,7 +42,7 @@ def info():
     speed = max(0, int(22 + 8 * math.sin((time.time() - start) / 9) + random.uniform(-1, 1)))
     current = speed * 22 - 430
     return (
-        f"UID: cps_02\nChg: {3 if current > 0 else 0}, 0\niBat: {current} mA\nVBat: 7616 mV\n"
+        f"UID: cps_02\nChg: {3 if current > 0 else 255}, 0\niBat: {current} mA\nVBat: 7616 mV\n"
         f"SOC: {BATTERY}%\nUSB: 1\nFL: {lights['FL']}\nRL: {lights['RL']}\nBL: 1\nSpeed: {speed} km/h\n"
         "FW: 0.1.2\nPower State: 0\nCount: 2736\nTPS_COMM_Fail: 0\nEEPROM_Ver: 0006\nPaired_Conn: 2\n"
         "VAC1: 3789\nVAC2: 0\n"

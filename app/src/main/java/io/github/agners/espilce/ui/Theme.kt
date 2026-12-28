@@ -43,6 +43,16 @@ fun formatDuration(ms: Long): String {
     }
 }
 
+/** Always with the time, and with the date unless it is today. */
+fun formatDateAndTime(context: Context, time: Long): String = DateUtils.formatDateTime(
+    context, time,
+    DateUtils.FORMAT_SHOW_TIME or if (DateUtils.isToday(time)) {
+        0
+    } else {
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL
+    },
+)
+
 /** Time for a reading from today, otherwise the date. */
 fun formatTime(context: Context, time: Long): String = DateUtils.formatDateTime(
     context, time,

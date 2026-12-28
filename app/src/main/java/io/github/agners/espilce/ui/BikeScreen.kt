@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -41,7 +42,6 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -71,7 +71,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -116,7 +118,7 @@ private val CARDS_HEIGHT = 432.dp
 private val INTERVALS = listOf(1, 2, 5, 10, 30, 60)
 
 @Composable
-fun BikeScreen(app: EspilceApp, snackbar: SnackbarHostState) {
+fun BikeScreen(app: EspilceApp, snackbar: SnackbarHostState, onOpenBattery: () -> Unit) {
     val state by app.bike.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var sheet by rememberSaveable { mutableStateOf(false) }
@@ -150,7 +152,9 @@ fun BikeScreen(app: EspilceApp, snackbar: SnackbarHostState) {
                     !state.permitted -> PermissionPrompt(app.bike)
                     !state.bluetoothOn -> BluetoothPrompt()
                     state.address == null -> BikePicker(app.bike)
-                    else -> Controls(app, state, hero) { error -> scope.launch { snackbar.showSnackbar(error) } }
+                    else -> Controls(app, state, hero, onOpenBattery) { error ->
+                        scope.launch { snackbar.showSnackbar(error) }
+                    }
                 }
             }
         }
@@ -411,7 +415,13 @@ private fun PairingHint() {
 // Controls
 
 @Composable
-private fun Controls(app: EspilceApp, state: BikeState, hero: Dp, onError: (String) -> Unit) {
+private fun Controls(
+    app: EspilceApp,
+    state: BikeState,
+    hero: Dp,
+    onOpenBattery: () -> Unit,
+    onError: (String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var busy by remember { mutableStateOf(false) }
@@ -454,7 +464,7 @@ private fun Controls(app: EspilceApp, state: BikeState, hero: Dp, onError: (Stri
         }
     }
 
-    BatteryCard(status, snapshot)
+    BatteryCard(status, snapshot, onOpenBattery)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         ValueCard("Speed", status?.speedKmh?.let { "$it km/h" } ?: "–", R.drawable.ic_speed, Modifier.weight(1f))
         ValueCard("Battery power", formatPower(status?.powerW), R.drawable.ic_bolt, Modifier.weight(1f))
@@ -598,33 +608,36 @@ private fun LightCard(
 }
 
 @Composable
-private fun BatteryCard(status: BikeStatus?, last: Snapshot) {
+private fun BatteryCard(status: BikeStatus?, last: Snapshot, onClick: () -> Unit) {
     val battery = status?.battery ?: last.battery
+    val charging = status?.charging == true
     Surface(
-        Modifier.fillMaxWidth(),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = MaterialTheme.shapes.extraLarge,
     ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_battery), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
+                Icon(
+                    painterResource(if (charging) R.drawable.ic_bolt else R.drawable.ic_battery), null,
+                    Modifier.size(20.dp), MaterialTheme.colorScheme.primary,
+                )
                 Text("Battery", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
                 Text(
                     battery?.let { "$it %" } ?: "–",
                     style = MaterialTheme.typography.titleLargeEmphasized,
                 )
+                Icon(
+                    painterResource(R.drawable.ic_chevron), "History", Modifier.padding(start = 4.dp).size(20.dp),
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            val level by animateFloatAsState((battery ?: 0) / 100f, label = "battery")
-            LinearWavyProgressIndicator(
-                progress = { level },
-                modifier = Modifier.fillMaxWidth(),
-                // The wave moves only while energy flows in.
-                amplitude = { if (status?.charging == true) 1f else 0f },
-            )
+            BatteryLine(battery)
             val updated = last.time?.let { "Updated ${formatTime(LocalContext.current, it)}" }.takeIf { status == null }
             val details = listOfNotNull(
                 updated,
-                "Charging".takeIf { status?.charging == true },
+                "Charging".takeIf { charging },
                 status?.voltageMv?.let { formatVoltage(it) },
                 status?.currentMa?.let { "$it mA".replace('-', '−') },
             )
@@ -635,6 +648,21 @@ private fun BatteryCard(status: BikeStatus?, last: Snapshot) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+@Composable
+private fun BatteryLine(battery: Int?) {
+    val level by animateFloatAsState((battery ?: 0) / 100f, label = "battery")
+    val color = MaterialTheme.colorScheme.primary
+    val rest = MaterialTheme.colorScheme.outlineVariant
+    Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+        val y = size.height / 2
+        val cap = size.height / 2
+        fun line(to: Float, color: Color) =
+            drawLine(color, Offset(cap, y), Offset(cap + (size.width - 2 * cap) * to, y), size.height, StrokeCap.Round)
+        line(1f, rest)
+        if (battery != null && battery > 0) line(level.coerceIn(0f, 1f), color)
     }
 }
 

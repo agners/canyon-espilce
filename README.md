@@ -11,6 +11,7 @@ Bluetooth LE, without an account or internet access. Not affiliated with Canyon 
 - **Ride recording** of speed and battery power every 1, 2, 5, 10, 30 or 60 seconds, also with the
   screen off, with charts and CSV export
 - Battery level, voltage, current and charging state
+- **Battery history** of up to six months, with every measurement marked
 - Material 3 Expressive with dynamic color, and a themed (monochrome) launcher icon
 
 Requires Android 12 or newer.

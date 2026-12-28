@@ -32,9 +32,16 @@ private enum class Tab(val label: String, val icon: Int) {
 fun EspilceUi(app: EspilceApp) {
     var tab by rememberSaveable { mutableStateOf(Tab.Bike) }
     var openRide by rememberSaveable { mutableStateOf<String?>(null) }
+    var openBattery by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
-    BackHandler(tab == Tab.Rides) { if (openRide != null) openRide = null else tab = Tab.Bike }
+    BackHandler(tab == Tab.Rides || openBattery) {
+        when {
+            openBattery -> openBattery = false
+            openRide != null -> openRide = null
+            else -> tab = Tab.Bike
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -44,6 +51,7 @@ fun EspilceUi(app: EspilceApp) {
                         selected = tab == it,
                         onClick = {
                             openRide = null
+                            openBattery = false
                             tab = it
                         },
                         icon = { Icon(painterResource(it.icon), null) },
@@ -55,9 +63,12 @@ fun EspilceUi(app: EspilceApp) {
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        AnimatedContent(tab to openRide, Modifier.fillMaxSize().padding(padding), label = "screen") { (tab, ride) ->
+        AnimatedContent(
+            Triple(tab, openRide, openBattery), Modifier.fillMaxSize().padding(padding), label = "screen",
+        ) { (tab, ride, battery) ->
             when {
-                tab == Tab.Bike -> BikeScreen(app, snackbar)
+                battery -> BatteryScreen(app, onBack = { openBattery = false })
+                tab == Tab.Bike -> BikeScreen(app, snackbar, onOpenBattery = { openBattery = true })
                 ride != null -> RideScreen(app, ride, onBack = { openRide = null })
                 else -> RidesScreen(app, onOpen = { openRide = it })
             }
