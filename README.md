@@ -27,6 +27,9 @@ in the Android Bluetooth settings and pair again.
 
 ## Good to know
 
+- The app is provided on a best-effort basis, without any warranty. The bike's firmware seems to provide its
+  values for engineering rather than for riders, and their accuracy varies greatly. **Speed** is especially
+  unreliable and can be far off.
 - **Power** is the net power at the bike's battery (voltage × current): positive while it charges,
   negative while it drains. The bike reports neither the output of the dynamo nor that of the rider.
 - A parked bike falls asleep after a few minutes. It then still reports the battery level, but not whether

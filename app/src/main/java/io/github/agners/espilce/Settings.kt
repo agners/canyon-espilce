@@ -31,6 +31,9 @@ class Settings(context: Context) {
 
     val intervalSeconds: Flow<Int> = store.data.map { it[INTERVAL] ?: 5 }.distinctUntilChanged()
 
+    /** Whether to show the notes about the app on the next start. */
+    val showWelcome: Flow<Boolean> = store.data.map { it[HIDE_WELCOME] != true }.distinctUntilChanged()
+
     val snapshot: Flow<Snapshot> = store.data.map {
         Snapshot(it[BIKE] != null, it[FRONT], it[REAR], it[BATTERY], it[TIME])
     }.distinctUntilChanged()
@@ -49,6 +52,10 @@ class Settings(context: Context) {
         store.edit { it[INTERVAL] = seconds }
     }
 
+    suspend fun hideWelcome() {
+        store.edit { it[HIDE_WELCOME] = true }
+    }
+
     suspend fun saveSnapshot(status: BikeStatus, time: Long) {
         store.edit { prefs ->
             status.front?.let { prefs[FRONT] = it } ?: prefs.remove(FRONT)
@@ -61,6 +68,7 @@ class Settings(context: Context) {
     private companion object {
         val BIKE = stringPreferencesKey("bike")
         val INTERVAL = intPreferencesKey("interval")
+        val HIDE_WELCOME = booleanPreferencesKey("hide_welcome")
         val FRONT = booleanPreferencesKey("front")
         val REAR = booleanPreferencesKey("rear")
         val BATTERY = intPreferencesKey("battery")

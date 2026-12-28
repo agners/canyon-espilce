@@ -16,6 +16,7 @@ import io.github.agners.espilce.ble.BikeConnection
 import io.github.agners.espilce.ble.BikeException
 import io.github.agners.espilce.ble.BikeStatus
 import io.github.agners.espilce.ble.Command
+import io.github.agners.espilce.ble.CurrentHold
 import io.github.agners.espilce.ble.PairingException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,7 @@ data class BikeState(
     /** The bike to connect to. */
     val address: String? = null,
     val link: Link = Link.Idle,
+    /** For display: short gaps in the current are filled, see [CurrentHold]. */
     val status: BikeStatus? = null,
     val error: String? = null,
 )
@@ -77,6 +79,8 @@ class BikeRepository(
 
     @Volatile
     private var lastSaved: Pair<BikeStatus, Long>? = null
+
+    private val currentHold = CurrentHold()
 
     private val _state = MutableStateFlow(
         BikeState(permitted = hasPermissions(), bluetoothOn = adapter?.isEnabled == true),
@@ -128,6 +132,7 @@ class BikeRepository(
 
     private suspend fun stayConnected(address: String) {
         var failures = 0
+        currentHold.reset()
         withContext(Dispatchers.IO) { history.open(address) }
         try {
             while (true) {
@@ -203,7 +208,8 @@ class BikeRepository(
         val saved = lastSaved
         val now = System.currentTimeMillis()
         lastRead = status to now
-        _state.update { it.copy(status = status) }
+        val shown = currentHold.fill(status, now)
+        _state.update { it.copy(status = shown) }
         status.battery?.let { withContext(Dispatchers.IO) { history.add(BatteryPoint(now, it)) } }
         // The rest is saved when the connection ends. Once a minute covers a killed process.
         if (saved == null || saved.first.front != status.front || saved.first.rear != status.rear ||
@@ -243,7 +249,7 @@ class BikeRepository(
         settings.setLastBike(null)
     }
 
-    /** Reads the status over the open connection. */
+    /** Reads the status over the open connection. Returned as measured, without filled gaps. */
     suspend fun readStatus(): BikeStatus = sequence.withLock {
         val bike = connection.value ?: throw BikeException("Not connected")
         // A read that is cut short would leave the GATT busy for whoever comes next.

@@ -69,9 +69,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,6 +83,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -611,6 +613,32 @@ private fun BatteryCard(status: BikeStatus?, last: Snapshot, onClick: () -> Unit
     val battery = status?.battery ?: last.battery
     val level by animateFloatAsState((battery ?: 0) / 100f, label = "battery")
     val fill = MaterialTheme.colorScheme.primaryContainer
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        // Drawn once per side of the edge, each in the color that is readable there. No single color is
+        // readable on both: in a monochrome dark theme the fill is light and the rest of the card dark.
+        BatteryContent(
+            status, battery, last.time, MaterialTheme.colorScheme.onSurface,
+            Modifier.drawWithContent { clipRect(left = size.width * level.coerceIn(0f, 1f)) { this@drawWithContent.drawContent() } },
+        )
+        BatteryContent(
+            status, battery, last.time, MaterialTheme.colorScheme.onPrimaryContainer,
+            Modifier.clearAndSetSemantics {}.drawWithContent {
+                clipRect(right = size.width * level.coerceIn(0f, 1f)) {
+                    drawRect(fill)
+                    this@drawWithContent.drawContent()
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun BatteryContent(status: BikeStatus?, battery: Int?, readAt: Long?, color: Color, modifier: Modifier) {
     val (icon, charge) = when {
         status == null -> R.drawable.ic_battery to null
         status.charging == true -> R.drawable.ic_battery_charging to "Charging"
@@ -619,41 +647,24 @@ private fun BatteryCard(status: BikeStatus?, last: Snapshot, onClick: () -> Unit
         status.asleep == true -> R.drawable.ic_battery_unknown to "Bike asleep, may be charging"
         else -> R.drawable.ic_battery_unknown to "Charging state unknown"
     }
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
-        Column(
-            Modifier.drawBehind { drawRect(fill, size = size.copy(width = size.width * level.coerceIn(0f, 1f))) }
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(icon), null, Modifier.size(24.dp), MaterialTheme.colorScheme.primary)
-                Text("Battery", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
-                Text(
-                    battery?.let { "$it %" } ?: "–",
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                )
-                Icon(
-                    painterResource(R.drawable.ic_chevron), "History", Modifier.padding(start = 4.dp).size(20.dp),
-                )
-            }
-            val updated = last.time?.let { "Updated ${formatTime(LocalContext.current, it)}" }.takeIf { status == null }
-            val details = listOfNotNull(
-                updated,
-                charge,
-                status?.voltageMv?.let { formatVoltage(it) },
-                status?.currentMa?.let { "$it mA".replace('-', '−') },
-            )
-            // Always there, so that the layout does not jump when the values arrive.
+    Column(modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), color)
             Text(
-                details.joinToString(" · ").ifEmpty { "–" },
-                style = MaterialTheme.typography.bodySmall,
+                "Battery", Modifier.weight(1f).padding(start = 8.dp), color,
+                style = MaterialTheme.typography.labelLarge,
             )
+            Text(battery?.let { "$it %" } ?: "–", color = color, style = MaterialTheme.typography.titleLargeEmphasized)
+            Icon(painterResource(R.drawable.ic_chevron), "History", Modifier.padding(start = 4.dp).size(20.dp), color)
         }
+        val details = listOfNotNull(
+            readAt?.let { "Updated ${formatTime(LocalContext.current, it)}" }.takeIf { status == null },
+            charge,
+            status?.voltageMv?.let { formatVoltage(it) },
+            status?.currentMa?.let { "$it mA".replace('-', '−') },
+        )
+        // Always there, so that the layout does not jump when the values arrive.
+        Text(details.joinToString(" · ").ifEmpty { "–" }, color = color, style = MaterialTheme.typography.bodySmall)
     }
 }
 

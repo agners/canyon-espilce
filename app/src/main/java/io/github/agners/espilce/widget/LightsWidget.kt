@@ -1,12 +1,14 @@
 package io.github.agners.espilce.widget
 
+import android.annotation.SuppressLint
 import android.content.Context
+import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -24,7 +26,6 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -66,14 +67,17 @@ class LightsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = LightsWidget()
 }
 
-private val NARROW = DpSize(150.dp, 50.dp)
-private val MEDIUM = DpSize(210.dp, 50.dp)
-private val WIDE = DpSize(300.dp, 50.dp)
-private val TALL = DpSize(210.dp, 130.dp)
+/** From this width on the text has room for more than the bare minimum. */
+private val MEDIUM = 210.dp
 
-/** Same layout as [TALL]. Android picks the closest size, which would be [WIDE] for a 4 × 2 widget. */
-private val TALL_WIDE = DpSize(300.dp, 130.dp)
+/** From this width on there is room for all three buttons in one row. */
+private val WIDE = 300.dp
 
+/** From this height on, with at least [MEDIUM] width, there is a second row. */
+private val TALL = 130.dp
+
+private val PADDING = 8.dp
+private val GAP = 8.dp
 private val BUTTON = 52.dp
 
 /**
@@ -83,7 +87,8 @@ private val BUTTON = 52.dp
  * the time of the last reading, and neutral buttons.
  */
 class LightsWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(NARROW, MEDIUM, WIDE, TALL, TALL_WIDE))
+    /** The battery card needs its own width to know where the filled part ends. */
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val settings = context.app.settings
@@ -110,7 +115,7 @@ private fun liveLights(state: BikeState): Lights? =
     state.status?.takeIf { state.link == Link.Connected }?.let { Lights(it.front == true, it.rear == true) }
 
 @Composable
-private fun frame() = GlanceModifier.fillMaxSize().appWidgetBackground()
+private fun frame(): GlanceModifier = GlanceModifier.fillMaxSize().appWidgetBackground()
     .background(GlanceTheme.colors.widgetBackground).cornerRadius(28.dp)
     .clickable(actionStartActivity<MainActivity>())
 
@@ -127,7 +132,9 @@ private fun Setup() {
 private fun Content(snapshot: Snapshot, lights: Lights?, running: Set<Tap>, failure: Tap?) {
     val size = LocalSize.current
     val colors = GlanceTheme.colors
-    val tall = size.height >= TALL.height
+    val line = statusLine(snapshot, lights, running, failure)
+    // The battery card draws its texts twice, so a screen reader gets them from here instead.
+    val frame = frame().padding(PADDING).semantics { contentDescription = "Battery ${percent(snapshot)}, $line" }
     val power = @Composable {
         RoundButton(
             Tap.Power, R.drawable.ic_power, "All lights", lights?.let { it.front || it.rear },
@@ -135,59 +142,52 @@ private fun Content(snapshot: Snapshot, lights: Lights?, running: Set<Tap>, fail
             idle = colors.tertiaryContainer, onIdle = colors.onTertiaryContainer, running,
         )
     }
-    if (tall) {
-        Column(frame().padding(14.dp)) {
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Battery(snapshot, lights, running, failure, GlanceModifier.defaultWeight(), large = true)
+    if (size.height >= TALL && size.width >= MEDIUM) {
+        Column(frame) {
+            Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                BatteryCard(snapshot, line, size.width - PADDING * 2 - GAP - BUTTON, if (size.height >= 170.dp) 34 else 24)
+                Spacer(GlanceModifier.width(GAP))
                 power()
             }
-            Spacer(GlanceModifier.height(10.dp))
-            LinearProgressIndicator(
-                (snapshot.battery ?: 0) / 100f,
-                GlanceModifier.fillMaxWidth().height(6.dp).cornerRadius(3.dp),
-                color = colors.primary,
-                backgroundColor = colors.secondaryContainer,
-            )
-            Spacer(GlanceModifier.height(10.dp))
+            Spacer(GlanceModifier.height(GAP))
             Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
                 WideButton(Tap.Front, "Front", lights?.front, running, GlanceModifier.defaultWeight())
-                Spacer(GlanceModifier.width(8.dp))
+                Spacer(GlanceModifier.width(GAP))
                 WideButton(Tap.Rear, "Rear", lights?.rear, running, GlanceModifier.defaultWeight())
             }
         }
     } else {
-        Row(frame().padding(start = 18.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Battery(snapshot, lights, running, failure, GlanceModifier.defaultWeight(), large = false)
-            if (size.width >= WIDE.width) {
+        val wide = size.width >= WIDE
+        val buttons = if (wide) 3 else 1
+        Row(frame, verticalAlignment = Alignment.CenterVertically) {
+            BatteryCard(
+                snapshot, line, size.width - PADDING * 2 - (GAP + BUTTON) * buttons, if (size.width >= MEDIUM) 24 else 20,
+            )
+            Spacer(GlanceModifier.width(GAP))
+            if (wide) {
                 RoundButton(
                     Tap.Front, R.drawable.ic_front_light, "Front light", lights?.front,
                     colors.secondaryContainer, colors.onSecondaryContainer, running,
                 )
-                Spacer(GlanceModifier.width(6.dp))
+                Spacer(GlanceModifier.width(GAP))
                 RoundButton(
                     Tap.Rear, R.drawable.ic_rear_light, "Rear light", lights?.rear,
                     colors.secondaryContainer, colors.onSecondaryContainer, running,
                 )
-                Spacer(GlanceModifier.width(6.dp))
+                Spacer(GlanceModifier.width(GAP))
             }
             power()
         }
     }
 }
 
+private fun percent(snapshot: Snapshot) = snapshot.battery?.let { "$it %" } ?: "–"
+
 @Composable
-private fun Battery(
-    snapshot: Snapshot,
-    lights: Lights?,
-    running: Set<Tap>,
-    failure: Tap?,
-    modifier: GlanceModifier,
-    large: Boolean,
-) {
-    val colors = GlanceTheme.colors
-    val narrow = LocalSize.current.width < MEDIUM.width
+private fun statusLine(snapshot: Snapshot, lights: Lights?, running: Set<Tap>, failure: Tap?): String {
+    val narrow = LocalSize.current.width < MEDIUM
     val updated = snapshot.time?.let { formatTime(LocalContext.current, it) }
-    val line = when {
+    return when {
         running.isNotEmpty() && lights == null -> if (narrow) "Wait…" else "Connecting…"
         failure != null -> if (narrow) "No reply" else "Not reachable"
         lights != null -> when {
@@ -200,20 +200,38 @@ private fun Battery(
         narrow -> updated
         else -> "Updated $updated"
     }
-    Column(modifier) {
-        Text(
-            snapshot.battery?.let { "$it %" } ?: "–",
-            maxLines = 1,
-            style = TextStyle(colors.onSurface, if (large) 34.sp else 24.sp, FontWeight.Bold),
-        )
-        Text(
-            line,
-            maxLines = 1,
-            style = TextStyle(
-                if (failure != null && running.isEmpty()) colors.error else colors.onSurfaceVariant,
-                12.sp, FontWeight.Medium,
-            ),
-        )
+}
+
+/**
+ * Fills from the left with the battery level, like the card in the app. The texts are there once per side
+ * of the edge, each in the color that is readable there. The filled part cuts off its copy.
+ */
+@Composable
+private fun BatteryCard(snapshot: Snapshot, line: String, width: Dp, textSize: Int) {
+    Box(
+        GlanceModifier.width(width).fillMaxHeight().background(R.color.widget_battery_rest).cornerRadius(20.dp),
+        Alignment.CenterStart,
+    ) {
+        BatteryText(snapshot, line, width, textSize, R.color.widget_battery_on_rest)
+        Box(
+            GlanceModifier.width(width * ((snapshot.battery ?: 0) / 100f)).fillMaxHeight()
+                .background(R.color.widget_battery_fill),
+            Alignment.CenterStart,
+        ) { BatteryText(snapshot, line, width, textSize, R.color.widget_battery_on_fill) }
+    }
+}
+
+@SuppressLint("RestrictedApi") // Glance has no public way to give a text a color that follows the system theme.
+@Composable
+private fun BatteryText(snapshot: Snapshot, line: String, width: Dp, textSize: Int, @ColorRes colorRes: Int) {
+    val color = ColorProvider(colorRes)
+    val padding = if (LocalSize.current.width < MEDIUM) 10.dp else 16.dp
+    Column(
+        GlanceModifier.width(width).fillMaxHeight().padding(horizontal = padding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(percent(snapshot), maxLines = 1, style = TextStyle(color, textSize.sp, FontWeight.Bold))
+        Text(line, maxLines = 1, style = TextStyle(color, 12.sp, FontWeight.Medium))
     }
 }
 

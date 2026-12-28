@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same color roles as in the app, which exist since Android 14. -->
+<resources>
+    <color name="widget_battery_fill">@android:color/system_primary_container_dark</color>
+    <color name="widget_battery_on_fill">@android:color/system_on_primary_container_dark</color>
+    <color name="widget_battery_rest">@android:color/system_surface_container_dark</color>
+    <color name="widget_battery_on_rest">@android:color/system_on_surface_dark</color>
+</resources>

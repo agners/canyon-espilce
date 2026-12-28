@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Battery card of the widget. The colors of GlanceTheme are too close to each other in a monochrome theme. -->
+<resources>
+    <color name="widget_battery_fill">@android:color/system_accent1_100</color>
+    <color name="widget_battery_on_fill">@android:color/system_accent1_900</color>
+    <color name="widget_battery_rest">@android:color/system_neutral2_200</color>
+    <color name="widget_battery_on_rest">@android:color/system_neutral1_900</color>
+</resources>

@@ -95,7 +95,8 @@ class RecordingService : Service() {
             _current.value = _current.value?.let {
                 if (status != null) it.copy(samples = it.samples + 1) else it.copy(missed = it.missed + 1)
             }
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(status))
+            val shown = if (status == null) null else app.bike.state.value.status
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(shown))
             next = maxOf(next + intervalMs, SystemClock.elapsedRealtime())
             delay(next - SystemClock.elapsedRealtime())
         }

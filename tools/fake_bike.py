@@ -1,7 +1,7 @@
 """Simulated Canyon ECLIPS for the Android emulator. The passkey is 000570.
 
 pip install "bumble[android]"
-python fake_bike.py android-netsim:localhost:<grpc.port from $XDG_RUNTIME_DIR/netsim.ini> [asleep|full]
+python fake_bike.py android-netsim:localhost:<grpc.port from $XDG_RUNTIME_DIR/netsim.ini> [asleep|full|gaps]
 """
 
 import asyncio
@@ -45,7 +45,9 @@ def info():
     speed = max(0, int(22 + 8 * math.sin((time.time() - start) / 9) + random.uniform(-1, 1)))
     current = speed * 22 - 430
     charger = 3 if current > 0 else 0
-    if MODE != "riding":
+    if MODE == "gaps":  # Seen on a real bike with the lights on: most readings lack the current.
+        charger, current = 0, random.choice((-374, 0, 0))
+    elif MODE != "riding":
         speed = 0
         charger, current = (255, -7) if MODE == "asleep" else (6, 0)
     return (
