@@ -46,6 +46,10 @@ data class BikeStatus(
     val voltageMv: Int? = null,
     /** Positive while charging. */
     val currentMa: Int? = null,
+    /** Status code of the charger, see [charging]. Null while the bike sleeps and does not ask it. */
+    val charger: Int? = null,
+    /** In its low-power sleep the bike only updates the battery level. */
+    val asleep: Boolean? = null,
     val front: Boolean? = null,
     val rear: Boolean? = null,
     val speedKmh: Int? = null,
@@ -58,11 +62,10 @@ data class BikeStatus(
     val powerW: Double?
         get() = if (voltageMv != null && currentMa != null) voltageMv / 1000.0 * currentMa / 1000.0 else null
 
-    /**
-     * From the direction of the current, for both USB and dynamo. `Chg` is a charger state code that is
-     * not zero when idle (255), and `USB` reads 1 without a charger.
-     */
-    val charging: Boolean? get() = currentMa?.let { it > 0 }
+    /** Null if unknown: a sleeping bike can charge without saying so. `USB` does not tell either. */
+    val charging: Boolean? get() = charger?.let { it in CHARGING }
+
+    val full: Boolean get() = charger == CHARGE_COMPLETED
 
     val anyLight: Boolean get() = front == true || rear == true
 
@@ -78,6 +81,12 @@ data class BikeStatus(
     companion object {
         private val INT = Regex("""-?\d+""")
 
+        /** Trickle, pre, fast, taper and top-off charging. 0 is not charging. */
+        private val CHARGING = 1..5
+        private const val CHARGE_COMPLETED = 6
+        private const val CHARGER_NOT_READ = 255
+        private const val POWER_STATE_SLEEP = 1
+
         fun parse(text: String): BikeStatus {
             val fields = text.lines().mapNotNull { line ->
                 val key = line.substringBefore(':', "").trim()
@@ -87,10 +96,18 @@ data class BikeStatus(
             fun int(key: String) = fields[key]?.let { INT.find(it)?.value?.toIntOrNull() }
             fun bool(key: String) = int(key)?.let { it != 0 }
 
+            val charger = int("Chg")
+            // The bike then repeats the voltage and current from before it fell asleep.
+            val frozen = charger == CHARGER_NOT_READ
+            // After the battery was disconnected, discharging reads as zero until the wheel turns.
+            val current = int("iBat").takeIf { it != 0 || charger != 0 }
+
             return BikeStatus(
                 battery = int("SOC"),
-                voltageMv = int("VBat"),
-                currentMa = int("iBat"),
+                voltageMv = int("VBat").takeUnless { frozen },
+                currentMa = current.takeUnless { frozen },
+                charger = charger.takeUnless { frozen },
+                asleep = int("Power State")?.let { it == POWER_STATE_SLEEP },
                 front = bool("FL"),
                 rear = bool("RL"),
                 speedKmh = int("Speed"),

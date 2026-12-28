@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -70,10 +69,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -113,7 +111,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Height of everything below the hero at the default font size, including the gaps. */
-private val CARDS_HEIGHT = 432.dp
+private val CARDS_HEIGHT = 418.dp
 
 private val INTERVALS = listOf(1, 2, 5, 10, 30, 60)
 
@@ -607,22 +605,33 @@ private fun LightCard(
     }
 }
 
+/** The card itself is the gauge: it fills from the left with the battery level. */
 @Composable
 private fun BatteryCard(status: BikeStatus?, last: Snapshot, onClick: () -> Unit) {
     val battery = status?.battery ?: last.battery
-    val charging = status?.charging == true
+    val level by animateFloatAsState((battery ?: 0) / 100f, label = "battery")
+    val fill = MaterialTheme.colorScheme.primaryContainer
+    val (icon, charge) = when {
+        status == null -> R.drawable.ic_battery to null
+        status.charging == true -> R.drawable.ic_battery_charging to "Charging"
+        status.full -> R.drawable.ic_battery to "Fully charged"
+        status.charging == false -> R.drawable.ic_battery to "Not charging"
+        status.asleep == true -> R.drawable.ic_battery_unknown to "Bike asleep, may be charging"
+        else -> R.drawable.ic_battery_unknown to "Charging state unknown"
+    }
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = MaterialTheme.shapes.extraLarge,
     ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.drawBehind { drawRect(fill, size = size.copy(width = size.width * level.coerceIn(0f, 1f))) }
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            Arrangement.spacedBy(10.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painterResource(if (charging) R.drawable.ic_bolt else R.drawable.ic_battery), null,
-                    Modifier.size(20.dp), MaterialTheme.colorScheme.primary,
-                )
+                Icon(painterResource(icon), null, Modifier.size(24.dp), MaterialTheme.colorScheme.primary)
                 Text("Battery", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
                 Text(
                     battery?.let { "$it %" } ?: "–",
@@ -630,39 +639,21 @@ private fun BatteryCard(status: BikeStatus?, last: Snapshot, onClick: () -> Unit
                 )
                 Icon(
                     painterResource(R.drawable.ic_chevron), "History", Modifier.padding(start = 4.dp).size(20.dp),
-                    MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            BatteryLine(battery)
             val updated = last.time?.let { "Updated ${formatTime(LocalContext.current, it)}" }.takeIf { status == null }
             val details = listOfNotNull(
                 updated,
-                "Charging".takeIf { charging },
+                charge,
                 status?.voltageMv?.let { formatVoltage(it) },
                 status?.currentMa?.let { "$it mA".replace('-', '−') },
             )
             // Always there, so that the layout does not jump when the values arrive.
             Text(
                 details.joinToString(" · ").ifEmpty { "–" },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-    }
-}
-
-@Composable
-private fun BatteryLine(battery: Int?) {
-    val level by animateFloatAsState((battery ?: 0) / 100f, label = "battery")
-    val color = MaterialTheme.colorScheme.primary
-    val rest = MaterialTheme.colorScheme.outlineVariant
-    Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-        val y = size.height / 2
-        val cap = size.height / 2
-        fun line(to: Float, color: Color) =
-            drawLine(color, Offset(cap, y), Offset(cap + (size.width - 2 * cap) * to, y), size.height, StrokeCap.Round)
-        line(1f, rest)
-        if (battery != null && battery > 0) line(level.coerceIn(0f, 1f), color)
     }
 }
 

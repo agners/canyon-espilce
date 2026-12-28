@@ -29,6 +29,8 @@ in the Android Bluetooth settings and pair again.
 
 - **Power** is the net power at the bike's battery (voltage × current): positive while it charges,
   negative while it drains. The bike reports neither the output of the dynamo nor that of the rider.
+- A parked bike falls asleep after a few minutes. It then still reports the battery level, but not whether
+  it charges, nor voltage and current. The app shows those as unknown until the wheel turns.
 - There is no power-off command. The power button sends off (or on) to the front and then to the rear
   light, as the Canyon app does. If any light is on, it switches both off.
 - The front lamp's own button is not reported by the bike, so the app can show "on" for a lamp that was

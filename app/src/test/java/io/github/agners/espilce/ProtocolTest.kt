@@ -16,7 +16,7 @@ class ProtocolTest {
     @Test
     fun parsesReply() {
         val status = BikeStatus.parse(reply)
-        assertEquals(BikeStatus(6, 7216, 538, false, true, 8, "0.1.2"), status)
+        assertEquals(BikeStatus(6, 7216, 538, 3, false, false, true, 8, "0.1.2"), status)
         assertEquals(true, status.charging)
         assertEquals(3.882, status.powerW!!, 0.001)
     }
@@ -29,9 +29,20 @@ class ProtocolTest {
     }
 
     @Test
-    fun idleChargerIsNotCharging() {
-        assertEquals(false, BikeStatus.parse("Chg: 255, 0\niBat: -11 mA\nUSB: 1\n").charging)
-        assertNull(BikeStatus.parse("Chg: 3, 0\n").charging)
+    fun chargerStatus() {
+        fun status(code: Int) = BikeStatus.parse("Chg: $code, 0\niBat: 0 mA\n")
+        assertEquals((1..5).toList(), (0..7).filter { status(it).charging == true })
+        assertEquals(listOf(6), (0..7).filter { status(it).full })
+        assertEquals(0, status(6).currentMa)
+        assertNull(status(0).currentMa) // Discharging is not measured yet.
+    }
+
+    @Test
+    fun sleepingBikeOnlyKnowsTheBatteryLevel() {
+        val status = BikeStatus.parse("Chg: 255, 0\niBat: -7 mA\nVBat: 8100 mV\nSOC: 95%\nPower State: 1\n")
+        assertEquals(BikeStatus(battery = 95, asleep = true), status)
+        assertNull(status.charging)
+        assertNull(status.powerW)
     }
 
     @Test
